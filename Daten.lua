@@ -55,8 +55,9 @@ ns.KATEGORIEN = {
   -- Liste, ihre Klassen sind gemischt (Verbrauchsgut, Sonstiges).
   { schluessel = "kisten", name = L.CAT_CRATES, kurz = L.CAT_CRATES_SHORT, standard = false, beispiel = 248682,
     hilfe = L.CAT_CRATES_HELP, jedeKlasse = true },
-  -- Rezepte (Klasse 9) für einen Beruf. Im Einzelbrief nur die, deren Beruf der Empfänger hat, beim
-  -- Verteilen auch "an den Char mit dem Beruf" (Verteilen.lua). Bücher (Unterklasse 0) bleiben.
+  -- Rezepte (Klasse 9) für einen Beruf. Im Einzelbrief gehen alle an den gewählten Empfänger (1.2.0 nur
+  -- die für seine Berufe; Patrick, 22. Dez: „Pattern wird nicht als Recipes erkannt“). Beim Verteilen
+  -- auch "an den Char mit dem Beruf" (Verteilen.lua). Bücher (Unterklasse 0) bleiben.
   { schluessel = "rezepte", name = L.CAT_RECIPES, kurz = L.CAT_RECIPES, standard = false, beispiel = 13491,
     hilfe = L.CAT_RECIPES_HELP, nurBeruf = true },
   -- Schriftrollen (Patrick, 22. Dez: „Warum sind bei Potions auch Scrolls und Scrolls für Mages mit

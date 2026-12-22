@@ -22,8 +22,10 @@ local ZEILE = 34
 local LISTE_MAX = 10     -- sichtbare Zeilen der Empfängerliste, der Rest mit dem Mausrad
 local PLAN_ZEILEN = 4
 -- Felder der Vorschau: ein Brief hat höchstens 12 Anhänge. Beim Abholen fehlt der Empfänger, der Platz
--- reicht für doppelt so viele.
-local FELDER_BRIEF, FELDER_POST = 12, 24
+-- reicht für eine Reihe mehr.
+local FELDER_BRIEF, FELDER_POST = 12, 18
+-- Abholen nach Gegenstand: Liste von hier bis über die Infozeile
+local POST_ZEILE, POST_OBEN = 30, 130
 
 -- Die beiden Richtungen. "Collect" (seit 1.2.0) holt aus dem Posteingang (Abholen.lua) und gilt nur für
 -- diesen Besuch am Briefkasten. Erst war es ein drittes kleines Feld neben den Sende-Arten, dort ging es
@@ -38,10 +40,17 @@ local ARTEN = {
   { wert = "verteilen", text = L.KIND_SPLIT, hilfe = L.KIND_SPLIT_HELP },
 }
 
+-- Die Arten beim Abholen (seit 1.3.0), Pigeon Post merkt sich auch diese Wahl
+local SAMMEL_ARTEN = {
+  { wert = "kategorie", text = L.TAKE_BY_CATEGORY, hilfe = L.TAKE_BY_CATEGORY_HELP },
+  { wert = "menge", text = L.TAKE_BY_ITEM, hilfe = L.TAKE_BY_ITEM_HELP },
+}
+
 local function ich() return UnitGUID("player") end
 local function beschaeftigt() return ns.Versand:Beschaeftigt() end
 local function sammeln() return O.sammelnAn == true end
 local function verteilen() return ns.Verteilen.An() and not sammeln() end
+local function nachMenge() return sammeln() and ns.Abholen.Art() == "menge" end
 -- Reiter "Send Mail" offen? Dort legt ein Rechtsklick in der Tasche den Gegenstand in den Brief.
 -- Beim Reiter "Inbox" benutzt das Spiel ihn, außer Pigeon Post schaltet den Rechtsklick dort um
 -- (O:Rechtsklick).
@@ -416,11 +425,109 @@ local function bauenEinzeln(p)
   end
 end
 
--- Abholen (Collect): Kategorien zum Abholen, eigene Haken, accountweit
+-- Abholen nach Gegenstand: eine Zeile mit Symbol, Name, Menge in der Post, Feld für die Stückzahl und
+-- "All". Ein Klick auf die Zeile setzt den Cursor ins Feld.
+local function postZeile(liste)
+  local z = S.zeile(liste)
+  z.icon = z:CreateTexture(nil, "ARTWORK")
+  z.icon:SetSize(22, 22)
+  z.icon:SetPoint("LEFT", 2, 0)
+  z.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  z.alle = S.textKnopf(z, L.TAKE_ALL, 34, function()
+    local v = z.eintrag
+    if not v or ns.Abholen.laeuft then return end
+    z.feld:ClearFocus()
+    ns.Abholen:Wuenschen(v.itemID, v.wunsch >= v.menge and 0 or v.menge)
+    O:Aktualisieren()
+  end)
+  z.alle:SetHeight(20)
+  z.alle:SetPoint("RIGHT", 0, 0)
+  S.tooltip(z.alle, L.TAKE_ALL, L.TAKE_ALL_HELP)
+  z.feld = S.eingabe(z, 46, 5, function() O:Aktualisieren() end)
+  z.feld:SetPoint("RIGHT", z.alle, "LEFT", -4, 0)
+  z.feld:SetJustifyH("CENTER")
+  if z.feld.SetNumeric then z.feld:SetNumeric(true) end
+  z.feld:HookScript("OnTextChanged", function(self, vomSpieler)
+    local v = z.eintrag
+    if not vomSpieler or not v then return end
+    ns.Abholen:Wuenschen(v.itemID, math.min(tonumber(self:GetText() or "") or 0, v.menge))
+    O:Aktualisieren()
+  end)
+  z.feld:HookScript("OnEditFocusGained", function(self) if self.HighlightText then self:HighlightText() end end)
+  -- Zu große Zahlen stehen danach auf der Menge in der Post
+  z.feld:HookScript("OnEditFocusLost", function() O:Aktualisieren() end)
+  z.name = S.schrift(z, "GameFontHighlightSmall", F.text)
+  z.name:SetPoint("TOPLEFT", 29, -3)
+  z.name:SetPoint("RIGHT", z.feld, "LEFT", -8, 0)
+  z.name:SetJustifyH("LEFT")
+  z.name:SetWordWrap(false)
+  z.info = S.schrift(z, "GameFontHighlightSmall", F.leise)
+  z.info:SetPoint("TOPLEFT", 29, -16)
+  z.info:SetPoint("RIGHT", z.feld, "LEFT", -8, 0)
+  z.info:SetJustifyH("LEFT")
+  z.info:SetWordWrap(false)
+  z:SetScript("OnClick", function(self) if self.eintrag and not ns.Abholen.laeuft then self.feld:SetFocus() end end)
+  z:HookScript("OnHide", function(self) self.feld:ClearFocus() end)
+  z:HookScript("OnEnter", function(self)
+    local v = self.eintrag
+    if not v then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    if not pcall(GameTooltip.SetInboxItem, GameTooltip, v.erster.brief, v.erster.anhang) then GameTooltip:SetText(v.name) end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddLine(string.format(L.TAKE_ROW_STACKS, v.menge, O.stapelText(v.anhaenge)), F.leise[1], F.leise[2], F.leise[3])
+    if v.summe > v.wunsch then
+      GameTooltip:AddLine(string.format(L.TAKE_ROW_ROUNDED, v.wunsch, v.summe), F.hinweis[1], F.hinweis[2], F.hinweis[3], true)
+    end
+    GameTooltip:Show()
+  end)
+  z:HookScript("OnLeave", function() GameTooltip:Hide() end)
+  return z
+end
+
+function O.stapelText(n) return n == 1 and L.ONE_STACK or string.format(L.N_STACKS, n) end
+
+local function postZeileFuellen(z, v)
+  local andere = z.fuer ~= v.itemID
+  z.fuer = v.itemID
+  z.icon:SetTexture(v.icon)
+  z.name:SetText(v.name)
+  z.name:SetTextColor(rgba((v.qualitaet or 1) >= 2 and S.qualitaetsFarbe(v.qualitaet) or F.text))
+  if v.wunsch > 0 then
+    z.info:SetText(string.format(L.TAKE_ROW_SOME, v.summe, v.menge))
+    z.info:SetTextColor(rgba(v.summe == v.wunsch and F.akzent or F.hinweis))
+  else
+    z.info:SetText(string.format(L.TAKE_ROW_NONE, v.menge))
+    z.info:SetTextColor(rgba(F.leise))
+  end
+  -- Wer gerade tippt, behält seinen Text. Rollt die Liste weiter, gehört die Zeile einem anderen.
+  if andere then z.feld:ClearFocus() end
+  if not z.feld:HasFocus() then z.feld:SetText(v.wunsch > 0 and tostring(v.wunsch) or "") end
+  z.alle:Aktiv(not ns.Abholen.laeuft)
+end
+
+local function bauenPostListe(s)
+  local f = CreateFrame("Frame", nil, s)
+  O.sammelMenge = f
+  f:SetAllPoints()
+  S.ueberschrift(f, L.IN_YOUR_MAIL):SetPoint("TOPLEFT", RAND, -116)
+  local rechts = S.schrift(f, "GameFontHighlightSmall", F.leise)
+  rechts:SetPoint("TOPRIGHT", -RAND - 6, -116)
+  rechts:SetText(L.TAKE_HOW_MANY)
+  local hoehe = math.floor((366 + TIEFER - 6 - POST_OBEN) / POST_ZEILE) * POST_ZEILE
+  O.postListe = S.liste(f, INNEN, hoehe, POST_ZEILE, postZeile)
+  O.postListe:SetPoint("TOPLEFT", RAND, -POST_OBEN)
+end
+
+-- Abholen (Collect): nach Kategorie mit eigenen Haken, accountweit, oder nach Gegenstand mit Menge
 local function bauenSammeln(p)
-  local s = CreateFrame("Frame", nil, p)
-  O.sammeln = s
-  s:SetAllPoints()
+  local rahmen = CreateFrame("Frame", nil, p)
+  O.sammeln = rahmen
+  rahmen:SetAllPoints()
+  bauenPostListe(rahmen)
+  local s = CreateFrame("Frame", nil, rahmen)
+  O.sammelKategorien = s
+  s:SetPoint("TOPLEFT", 0, -28)
+  s:SetPoint("BOTTOMRIGHT")
   S.ueberschrift(s, L.TAKE_THESE):SetPoint("TOPLEFT", RAND, -88)
   O.sammelHaken = {}
   for i, k in ipairs(ns.KATEGORIEN) do
@@ -539,6 +646,14 @@ function O:Bauen()
   self.richtung:SetPoint("TOPLEFT", RAND, -52)
   self.art = S.segmente(c, INNEN, ARTEN, ns.ArtWaehlen)
   self.art:SetPoint("TOPLEFT", RAND, -84)
+  self.sammelArt = S.segmente(c, INNEN, SAMMEL_ARTEN, function(wert)
+    if not ns.Abholen.laeuft then
+      ns.db.abholen.art = wert
+      O:Status("", "hinweis")
+    end
+    O:Aktualisieren()
+  end)
+  self.sammelArt:SetPoint("TOPLEFT", RAND, -84)
 
   bauenEinzeln(c)
   bauenVerteilen(c)
@@ -947,6 +1062,13 @@ function O:Aktualisieren()
   self.richtung:Setzen(holen and "sammeln" or "senden")
   self.art:SetShown(not holen)
   self.art:Setzen(split and "verteilen" or "einzeln")
+  self.sammelArt:SetShown(holen)
+  self.sammelArt:Setzen(ns.Abholen.Art())
+  -- Nach Gegenstand steht die Liste an der Stelle der Vorschau
+  local liste = nachMenge()
+  self.sammelKategorien:SetShown(not liste)
+  self.sammelMenge:SetShown(liste)
+  for _, r in ipairs({ self.raster, self.vorschauTitel, self.anzahl }) do r:SetShown(not liste) end
   self:VorschauAnordnen(holen and FELDER_POST or FELDER_BRIEF)
   self.einzeln:SetShown(not split and not holen)
   self.verteilen:SetShown(split)
@@ -1020,8 +1142,46 @@ function O:Aktualisieren()
   self:Zeile()
 end
 
--- Abholen: was im Posteingang zu den Haken passt, die ersten 24 in der Vorschau
+-- Der große Knopf beim Abholen: anhalten, nichts zu holen oder holen
+local function sammelKnopf(self, n)
+  if ns.Abholen.laeuft then
+    self.knopf:Aussehen(L.BTN_TAKE_STOP, F.akzent, true)
+  elseif n == 0 then
+    self.knopf:Aussehen(L.BTN_TAKE_NOTHING, F.akzent, false)
+  else
+    self.knopf:Aussehen(string.format(L.BTN_TAKE, ns.anhaenge(n)), F.akzent, true)
+  end
+  self:Zeile()
+end
+
+-- Abholen nach Gegenstand: alles in der Post als Liste, darunter, was die eingetippten Mengen ergeben
+function O:AnzeigenPostListe()
+  local liste, nachnahme = ns.Abholen.Vorrat()
+  self.goldZeile:Hide()
+  self.zurueck:Hide()
+  self.info:SetWidth(INNEN)
+  for _, s in ipairs(self.slots) do s:Zeigen(nil) end
+  local stueck, stapel, gerundet = 0, 0, false
+  for _, v in ipairs(liste) do
+    stueck, stapel = stueck + v.summe, stapel + #v.nimmt
+    if v.summe > v.wunsch then gerundet = true end
+  end
+  self.postListe:Setzen(liste, postZeileFuellen, postImEingang() == 0 and L.TAKE_NO_MAIL or L.TAKE_NO_ITEMS)
+  local text = {}
+  if stueck > 0 then
+    table.insert(text, string.format(L.TAKE_INFO, ns.anhaenge(stueck), O.stapelText(stapel)))
+    if gerundet then table.insert(text, L.TAKE_ROUNDED) end
+  elseif #liste > 0 then
+    table.insert(text, L.TAKE_PICK)
+  end
+  if nachnahme > 0 then table.insert(text, string.format(L.TAKE_COD, nachnahme)) end
+  self.info:SetText(table.concat(text, "\n"))
+  sammelKnopf(self, stueck)
+end
+
+-- Abholen nach Kategorie: was im Posteingang zu den Haken passt, die ersten 18 in der Vorschau
 function O:AnzeigenSammeln()
+  if nachMenge() then return self:AnzeigenPostListe() end
   local A = ns.Abholen
   local passend, menge, briefe, nachnahme = A.Anhaenge()
   local an = A.Kategorien()
@@ -1045,20 +1205,17 @@ function O:AnzeigenSammeln()
     self.info:SetText(n > 0 and string.format(L.TAKE_INFO, ns.anhaenge(n),
       briefe == 1 and L.ONE_LETTER or string.format(L.N_LETTERS, briefe)) or L.TAKE_NOTHING)
   end
-  if A.laeuft then
-    self.knopf:Aussehen(L.BTN_TAKE_STOP, F.akzent, true)
-  elseif n == 0 then
-    self.knopf:Aussehen(L.BTN_TAKE_NOTHING, F.akzent, false)
-  else
-    self.knopf:Aussehen(string.format(L.BTN_TAKE, ns.anhaenge(n)), F.akzent, true)
-  end
-  self:Zeile()
+  sammelKnopf(self, n)
 end
 
 -- Der große Knopf: genau ein Brief
 function O:Klick()
   self.liste:Hide()
-  if sammeln() then return ns.Abholen:Umschalten() end
+  if sammeln() then
+    -- Cursor aus den Mengenfeldern nehmen, sonst landen Tasten weiter dort statt im Spiel
+    for _, z in ipairs(self.postListe.zeilen) do z.feld:ClearFocus() end
+    return ns.Abholen:Umschalten()
+  end
   if ns.Versand:Beschaeftigt() or not ersterBrief() then return end
   if verteilen() and ns.Versand.zustand == "bereit" then
     local empf = self.empfaenger

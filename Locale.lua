@@ -65,7 +65,7 @@ L.CAT_CRATES = "Crates and writs"
 L.CAT_CRATES_SHORT = "Crates"
 L.CAT_CRATES_HELP = "Waylaid Crates, Sealed Crates, Sealed Writs and Craftsman's Writs. Handy for your bank character."
 L.CAT_RECIPES = "Recipes"
-L.CAT_RECIPES_HELP = "Recipes, patterns, plans and formulas, only those for this character's professions. Log in once with each character so Pigeon Post knows its professions."
+L.CAT_RECIPES_HELP = "Recipes, patterns, plans and formulas. Under Distribute, each one can go to your character with that profession. Log in once with each character so Pigeon Post knows its professions."
 
 -- Leiste am Briefkasten
 L.RECIPIENT = "Recipient"
@@ -128,8 +128,24 @@ L.KIND_ONE_HELP = "Send to one character and tick what goes into the letter."
 L.KIND_SPLIT = "Distribute"
 L.KIND_SPLIT_HELP = "Split your items between several characters with a profile, for example herbs to your alchemist and ore to your blacksmith. Still one click per letter."
 L.KIND_TAKE = "Collect"
-L.KIND_TAKE_HELP = "Take items out of your mail by category, for example all herbs and crates. Letters with COD and gold stay untouched. Only for this visit at the mailbox."
+L.KIND_TAKE_HELP = "Take items out of your mail, by category or item by item with the amount you want. Letters with COD and gold stay untouched. Only for this visit at the mailbox."
 -- Abholen aus dem Posteingang (Collect)
+L.TAKE_BY_CATEGORY = "By category"
+L.TAKE_BY_CATEGORY_HELP = "Tick categories and take everything that matches, for example all herbs and crates."
+L.TAKE_BY_ITEM = "By item"
+L.TAKE_BY_ITEM_HELP = "See every item in your mail and type how many you want of each, for example 40 of your 300 eggs."
+L.TAKE_HOW_MANY = "How many?"
+L.TAKE_ALL = "All"
+L.TAKE_ALL_HELP = "Take all of this item. Click again to take none."
+L.TAKE_ROW_NONE = "%d in mail"
+L.TAKE_ROW_SOME = "takes %d of %d"
+L.TAKE_ROW_STACKS = "In your mail: %d in %s"
+L.TAKE_ROW_ROUNDED = "Mail only gives whole stacks. You want %d, so Pigeon Post takes %d."
+L.TAKE_ROUNDED = "Mail only gives whole stacks, so some amounts are rounded up."
+L.TAKE_PICK = "Type how many you want of an item, or click All."
+L.TAKE_NO_ITEMS = "No items in your mail."
+L.ONE_STACK = "1 stack"
+L.N_STACKS = "%d stacks"
 L.TAKE_THESE = "Take These"
 L.IN_YOUR_MAIL = "In Your Mail"
 L.TAKE_NO_MAIL = "Your Inbox is empty."
@@ -300,7 +316,7 @@ L.HELP_SPLIT_TITLE = "Distribute"
 L.HELP_SPLIT = "Under Distribute you set up profiles: where herbs, mining, cloth and the rest go, plus item rules for single items. At the mailbox, switch the panel to Distribute and pick a profile. Pigeon Post plans all letters and sends the next one with each click."
 L.HELP_SENDING_TITLE = "Sending"
 L.HELP_TAKE_TITLE = "Collect"
-L.HELP_TAKE = "Pick Collect at the top of the panel to take items out of your mail by category, for example all herbs, crates and recipes. The preview shows what is in your mail. One click starts, another click stops. Letters with COD are never touched and gold stays in your mail. Right-click an item in the preview to leave it there."
+L.HELP_TAKE = "Pick Collect at the top of the panel to take items out of your mail. By category takes everything you tick, for example all herbs and crates. Right-click an item in the preview to leave it there. By item lists your whole mail, and you type how many you want of each. Mail only gives whole stacks, so an amount is rounded up if it has to be. One click starts, another click stops. Letters with COD are never touched and gold stays in your mail."
 L.HELP_SENDING = "The panel always shows the next letter. One click attaches exactly these items and sends the letter. If your bags changed in the meantime, nothing is sent and the preview updates. Before the very first letter, Pigeon Post asks once."
 L.HELP_COMMANDS_TITLE = "Commands"
 L.HELP_COMMANDS = "/pigeon  open or close this window\n/pigeon panel  show or hide the mailbox panel\n/pigeon reset  put the panel back next to the mail window\n/pigeon split  one character or Distribute\n/pigeon profile <name>  choose a profile\n/pigeon favorite <name>  set or remove a favorite\n/pigeon remove <name>  remove a character\n/pigeon log  last letters in chat\n/pigeon check  open the item check"
@@ -336,9 +352,13 @@ L.NEWS_AGAIN = "Show this after updates"
 L.NEWS_AGAIN_HELP = "A short window once after Pigeon Post was updated. /pigeon news shows it again."
 L.NEWS_OK = "Got it"
 L.NEWS = {
+  { version = "1.3.0", zeilen = {
+    "Collect by item: see everything in your mail as a list and type how many you want of each, for example 40 of your 300 eggs. Mail only gives whole stacks, so Pigeon Post picks the stacks that fit best and shows you what you get.",
+    "Recipes: with One character, all recipes in your bags go to the recipient you picked, no matter which professions it has.",
+  } },
   { version = "1.2.0", zeilen = {
     "Collect: pick it at the top of the panel to take items out of your mail by category, for example all herbs and crates. One click starts, another stops. Letters with COD and gold stay untouched.",
-    "New categories: Elemental, Potions (potions, elixirs, flasks, weapon oils and sharpening stones), Scrolls, Crates (Waylaid Crates, Sealed Crates and writs) and Recipes (only for the recipient's professions; Distribute can send each recipe to the character with that profession).",
+    "New categories: Elemental, Potions (potions, elixirs, flasks, weapon oils and sharpening stones), Scrolls, Crates (Waylaid Crates, Sealed Crates and writs) and Recipes (Distribute can send each one to the character with that profession).",
     "Move the panel: drag it on an empty spot, for example when another addon sits next to your mailbox. You can drag the small button too. Options and /pigeon reset put both back.",
     "Keep right-clicking: a letter holds 12 items, everything you add after that goes into the next letters. Still one click per letter.",
     "Fixed: Lesser Wizard Oil and Lesser Mana Oil no longer go with Enchanting, and enchanting rods stay in your bags.",

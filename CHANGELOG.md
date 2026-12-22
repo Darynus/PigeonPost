@@ -1,5 +1,13 @@
 # Pigeon Post changelog
 
+## 1.3.0 (2026-12-22)
+
+- **Collect by item**: under *Collect*, pick *By item* to see everything in your mail as a list, also items without a category. Type how many you want of each, for example 40 of your 300 eggs, or click *All*. Then click *Take*.
+- Mail only gives whole stacks. Pigeon Post picks the stacks that add up to your amount, and if that is not possible, it takes the next possible amount above it. The list shows what you get before you click. Items from your oldest letters come first.
+- The amounts count down while Pigeon Post takes the items. If you stop, what is still missing stays in the list. Closing the mailbox clears it.
+- *By category* works as before. Pigeon Post remembers which one you used.
+- **Recipes**: with *One character*, all recipes in your bags go to the recipient you picked, for example your bank character. Before, only the ones for its professions went. To send each recipe to the right crafter, use *Distribute* with *Character with that profession*.
+
 ## 1.2.0 (2026-12-22)
 
 - **Collect from your mail**: pick *Collect* at the top of the panel, tick the categories and click *Take*. Pigeon Post takes the matching items out of your Inbox one by one, a second click stops it. Letters with COD are never touched, gold stays in your mail, and it stops when your bags are full. The preview shows what is in your mail, right-click an item to leave it there. Collect is just for this visit at the mailbox.

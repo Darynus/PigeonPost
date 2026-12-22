@@ -102,14 +102,6 @@ function Regeln.Beruf(g)
   return ns.REZEPT_BERUF[g.unterklasse]
 end
 
--- Darf dieser Gegenstand an diesen Empfänger? Nur Rezepte haben eine Bedingung: Der Empfänger hat
--- den Beruf (Patrick, 22. Dez: Rezepte, etwa aus dem Raid, an den Char mit dem passenden Beruf).
-function Regeln.PasstZu(g, guid)
-  local beruf = Regeln.Beruf(g)
-  if not beruf then return true end
-  return ns.Register:Beruf(guid and ns.db.chars[guid], beruf) ~= nil
-end
-
 -- Kategorie eines Gegenstands. Die feste Liste hat Vorrang vor der Unterklasse, Werkzeug (Ruten der
 -- Verzauberer) hat nie eine.
 -- Rückgabe: Kategorie, über Liste erkannt, über Klasse erkannt
@@ -164,8 +156,6 @@ function Regeln.Fuer(guid)
     for _, k in ipairs(ns.KATEGORIEN) do r.kategorien[k.schluessel] = k.standard end
     if guid then ns.db.regeln[guid] = r end
   end
-  -- Für Regeln.PasstZu (Rezepte nur für die Berufe des Empfängers)
-  r.guid = guid
   return r
 end
 
@@ -206,7 +196,7 @@ end
 function Regeln.Auswahl(regel, ausgelassen)
   local liste, menge, reste = {}, {}, 0
   for _, g in ipairs(Regeln.Taschen()) do
-    if g.kategorie and Regeln.Sendbar(g) and Regeln.PasstZu(g, regel.guid) then
+    if g.kategorie and Regeln.Sendbar(g) then
       menge[g.kategorie] = (menge[g.kategorie] or 0) + g.anzahl
       if regel.kategorien[g.kategorie] and not g.gesperrt and not (ausgelassen and ausgelassen[Regeln.Platz(g)]) then
         if Regeln.StapelPasst(g, regel.stapel) then table.insert(liste, g) else reste = reste + 1 end
