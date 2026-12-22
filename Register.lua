@@ -18,8 +18,12 @@ local function berufe()
   local indizes = { a, b, c, d, e }
   for i = 1, 5 do
     if indizes[i] then
-      local name, _, wert, maximum = GetProfessionInfo(indizes[i])
-      if name then table.insert(liste, { name = name, wert = wert, max = maximum }) end
+      -- Seit 1.2.0 auch die Fertigkeitslinie (id): Rezepte finden darüber den passenden Char, in
+      -- jeder Spielsprache. Ältere Einträge haben sie erst nach dem nächsten Einloggen.
+      local name, _, wert, maximum, _, _, linie = GetProfessionInfo(indizes[i])
+      if name then
+        table.insert(liste, { name = name, wert = wert, max = maximum, id = type(linie) == "number" and linie or nil })
+      end
     end
   end
   return liste
@@ -123,6 +127,14 @@ function Register:Empfaenger()
     if self:IstEmpfaenger(guid) then table.insert(liste, c) end
   end
   return sortieren(liste)
+end
+
+-- Fertigkeitswert eines Berufs (Fertigkeitslinie) bei diesem Char, nil ohne den Beruf
+function Register:Beruf(c, linie)
+  if not (c and linie) then return nil end
+  for _, b in ipairs(c.berufe or {}) do
+    if b.id == linie then return b.wert or 0 end
+  end
 end
 
 -- Alle Chars im Register, gleiche Sortierung

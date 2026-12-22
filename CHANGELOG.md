@@ -1,5 +1,18 @@
 # Pigeon Post changelog
 
+## 1.2.0 (2026-12-22)
+
+- **Collect from your mail**: pick *Collect* at the top of the panel, tick the categories and click *Take*. Pigeon Post takes the matching items out of your Inbox one by one, a second click stops it. Letters with COD are never touched, gold stays in your mail, and it stops when your bags are full. The preview shows what is in your mail, right-click an item to leave it there. Collect is just for this visit at the mailbox.
+- **More than 12 items**: a letter holds 12 items. Keep right-clicking items in your bags, and Pigeon Post puts the rest into the letters after it. Still one click per letter.
+- **New category Recipes**: recipes, patterns, plans and formulas. With *One character* only the ones for the recipient's professions go, so your raid drops reach the right crafter. Under *Distribute*, set Recipes to *Character with that profession* and each recipe goes to the character with the highest skill in it. Log in once with each character so Pigeon Post learns its professions.
+- **Move the panel**: drag it on an empty spot, for example when another addon sits next to your mailbox. The small button to expand it can be dragged on its own. Both stay where you put them, measured from the mail window. *Reset panel position* in the options or `/pigeon reset` puts them back.
+- **New category Consumables** (*Potions* in the panel): potions, elixirs, flasks, weapon oils and sharpening stones, for example to keep your main stocked. Food, drinks and bandages stay in your bags.
+- **New category Scrolls**: scrolls anyone can use, like Scroll of Intellect, and the scrolls only a Mage can decipher.
+- **New category Crates**: Waylaid Crates, Sealed Crates, Sealed Writs and Craftsman's Writs, so they don't pile up in your bags. Great for your bank character.
+- **New category Elemental**: Elemental Earth, Fire, Water and Air, essences and cores.
+- **Fixed**: Lesser Wizard Oil and Lesser Mana Oil went out with Enchanting, because the game lists them as enchanting materials. They are Consumables now. Enchanting rods stay in your bags too, so your enchanter keeps its rod.
+- The new categories are off for every recipient until you tick them.
+
 ## 1.1.2 (2026-11-24)
 
 - **Read your mail first**: the mailbox opens on your Inbox again when mail is waiting. Only with an empty mailbox the Send Mail tab opens by itself, as before 1.1.1.

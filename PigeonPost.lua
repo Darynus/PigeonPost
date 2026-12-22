@@ -80,6 +80,9 @@ local STANDARD = {
   tooltip = true,      -- Kategorie im Gegenstands-Tooltip
   -- Verteilen: Profile mit Zielen je Kategorie und je Gegenstand, siehe Verteilen.lua
   verteilung = { an = false, profil = 1, profile = {} },
+  -- Abholen aus dem Posteingang (Abholen.lua, seit 1.2.0): angehakte Kategorien, accountweit
+  abholen = { kategorien = { kraeuter = true, bergbau = true } },
+  -- leistePos, laschePos: eigene Stelle von Leiste und Lasche am Postfenster (seit 1.2.0)
   -- favorit: GUID des Lieblingsempfängers, auf jedem Char vorausgewählt
   -- fenster: Position des Hauptfensters
 }

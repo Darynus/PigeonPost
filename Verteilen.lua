@@ -19,6 +19,7 @@ ns.Verteilen = V
 
 V.BLEIBT = "keep"   -- Ziel: bleibt in den Taschen
 V.REST = "rest"     -- Ziel einer Kategorie: wie alles andere
+V.BERUF = "crafter" -- Ziel der Rezepte: der Char mit dem Beruf (seit 1.2.0)
 V.MAX_PROFILE = 5
 
 -- Neues Profil. Kategorien, die beim Einzelbrief standardmäßig an sind (Kräuter, Bergbau),
@@ -96,6 +97,23 @@ function V.CharEntfernt(guid)
   end
 end
 
+-- Der Char mit diesem Beruf (Fertigkeitslinie) und dem höchsten Wert. Nur Chars, die von hier aus
+-- Post bekommen können, und der eigene; bei Gleichstand der eigene (dann bleibt das Rezept hier).
+function V.Handwerker(beruf)
+  if not beruf then return nil end
+  local ich = UnitGUID("player")
+  local bester, bestWert
+  for _, c in ipairs(ns.Register:Alle()) do
+    local wert = ns.Register:Beruf(c, beruf)
+    if wert and (c.guid == ich or ns.Register:IstEmpfaenger(c.guid)) then
+      if not bester or wert > bestWert or (wert == bestWert and c.guid == ich) then
+        bester, bestWert = c.guid, wert
+      end
+    end
+  end
+  return bester
+end
+
 -- Ziel eines Gegenstands nach dem Profil: GUID oder nil (bleibt in den Taschen)
 function V.Ziel(profil, g)
   local regel = profil.items[g.itemID]
@@ -106,6 +124,8 @@ function V.Ziel(profil, g)
   if not g.kategorie then return nil end
   local ziel = profil.kategorien[g.kategorie]
   if ziel == V.BLEIBT then return nil end
+  -- Rezept an den Char mit dem Beruf. Hat keiner ihn: wie alles andere (meist der Bankchar).
+  if ziel == V.BERUF then return V.Handwerker(ns.Regeln.Beruf(g)) or profil.rest end
   if ziel == nil or ziel == V.REST then return profil.rest end
   return ziel
 end
@@ -166,6 +186,7 @@ end
 function V.ZielText(ziel)
   if ziel == nil or ziel == V.REST then return L.TARGET_REST end
   if ziel == V.BLEIBT then return L.TARGET_KEEP end
+  if ziel == V.BERUF then return L.TARGET_CRAFTER end
   local c = ns.db.chars[ziel]
   return c and ns.Register:Anzeigename(c) or L.TARGET_UNKNOWN
 end
@@ -175,7 +196,9 @@ function V.Beschreibung(profil)
   local teile = {}
   for _, k in ipairs(ns.KATEGORIEN) do
     local ziel = profil.kategorien[k.schluessel]
-    if ziel and ziel ~= V.REST and ziel ~= V.BLEIBT then
+    if ziel == V.BERUF then
+      table.insert(teile, string.format(L.ROUTE_SHORT, k.kurz, L.TARGET_CRAFTER_SHORT))
+    elseif ziel and ziel ~= V.REST and ziel ~= V.BLEIBT then
       table.insert(teile, string.format(L.ROUTE_SHORT, k.kurz, ns.vorname(V.ZielText(ziel))))
     end
   end

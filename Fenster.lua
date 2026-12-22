@@ -119,7 +119,8 @@ local function bauenChars()
     W:Aktualisieren()
     ns.Oberflaeche:Aktualisieren()
   end)
-  d.stapel:SetPoint("TOPLEFT", d.empfaengt, "BOTTOMLEFT", 0, -90)
+  -- Unter den Kategorien (zwei Spalten, 20 Pixel je Reihe)
+  d.stapel:SetPoint("TOPLEFT", d.empfaengt, "BOTTOMLEFT", 0, -10 - math.ceil(#ns.KATEGORIEN / 2) * 20)
 
   d.favorit = S.textKnopf(d, L.SET_FAVORITE, DB, function()
     ns.Register:Favorit(f.auswahl)
@@ -205,10 +206,11 @@ end
 
 -- Ziele für Aufklapplisten: "wie alles andere" (nur Kategorien), "bleibt", dann alle Chars
 local V = ns.Verteilen
-local function zielEintraege(mitRest)
+local function zielEintraege(mitRest, mitBeruf)
   local t = {}
   if mitRest then table.insert(t, { wert = V.REST, text = L.TARGET_REST, farbe = F.leise }) end
   table.insert(t, { wert = V.BLEIBT, text = L.TARGET_KEEP, farbe = F.leise })
+  if mitBeruf then table.insert(t, { wert = V.BERUF, text = L.TARGET_CRAFTER, farbe = F.akzent }) end
   for _, c in ipairs(ns.Register:Alle()) do
     table.insert(t, { wert = c.guid, text = ns.Register:Anzeigename(c), farbe = S.klassenFarbe(c.klasse),
       info = string.format(L.LEVEL_SHORT, c.stufe or 0) })
@@ -217,6 +219,7 @@ local function zielEintraege(mitRest)
 end
 
 local function zielFarbe(ziel)
+  if ziel == V.BERUF then return F.akzent end
   if ziel == nil or ziel == V.REST or ziel == V.BLEIBT then return F.leise end
   local c = ns.db.chars[ziel]
   return c and S.klassenFarbe(c.klasse) or F.hinweis
@@ -277,20 +280,35 @@ local function bauenVerteilen()
       bild = k.bild or (k.beispiel and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(k.beispiel)) })
   end
   table.insert(zeilen, { schluessel = "rest", text = L.EVERYTHING_ELSE, hilfe = L.EVERYTHING_ELSE_HELP })
+  -- Seit 1.2.0 zehn Kategorien: im breiten Fenster zwei Spalten, "Everything else" darunter links.
+  -- Im flachen Ersatzfenster eine Spalte wie bisher.
+  local zweiSpalten = B >= 600
+  local SPALTE = zweiSpalten and math.floor((B + 12) / 2) or B
+  local AUSWAHL = zweiSpalten and (SPALTE - 12 - 150) or 280
+  local reihen = zweiSpalten and (math.ceil(#ns.KATEGORIEN / 2) + 1) or #zeilen
   for i, z in ipairs(zeilen) do
-    local y = -96 - (i - 1) * 25
+    local rest = z.schluessel == "rest"
+    local spalte, reihe = 0, i - 1
+    if zweiSpalten then
+      spalte = rest and 0 or (i - 1) % 2
+      reihe = rest and (reihen - 1) or math.floor((i - 1) / 2)
+    end
+    local x, y = spalte * SPALTE, -96 - reihe * 25
     -- Beispiel-Material wie in der Leiste am Briefkasten
     if z.bild then
       local icon = f:CreateTexture(nil, "ARTWORK")
       icon:SetSize(16, 16)
-      icon:SetPoint("TOPLEFT", 0, y - 3)
+      icon:SetPoint("TOPLEFT", x, y - 3)
       icon:SetTexture(z.bild)
       icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     end
-    local name = S.schrift(f, "GameFontHighlight", z.schluessel == "rest" and F.akzent or F.text)
-    name:SetPoint("TOPLEFT", 22, y - 4)
+    local name = S.schrift(f, "GameFontHighlight", rest and F.akzent or F.text)
+    name:SetPoint("TOPLEFT", x + 22, y - 4)
+    name:SetWidth((zweiSpalten and 150 or 170) - 26)
+    name:SetJustifyH("LEFT")
+    name:SetWordWrap(false)
     name:SetText(z.text)
-    local a = S.auswahl(f, 280, function() return zielEintraege(z.schluessel ~= "rest") end, function(wert)
+    local a = S.auswahl(f, AUSWAHL, function() return zielEintraege(z.schluessel ~= "rest", z.schluessel == "rezepte") end, function(wert)
       local p = V.Aktiv()
       if z.schluessel == "rest" then
         p.rest = (wert ~= V.BLEIBT) and wert or nil
@@ -299,13 +317,14 @@ local function bauenVerteilen()
       end
       geaendert()
     end)
-    a:SetPoint("TOPLEFT", 170, y)
+    a:SetPoint("TOPLEFT", x + (zweiSpalten and 150 or 170), y)
     a.schluessel = z.schluessel
     S.tooltip(a, z.text, z.hilfe)
     f.ziele[i] = a
   end
 
-  S.ueberschrift(f, L.STACKS):SetPoint("TOPLEFT", 0, -300)
+  local stapelY = math.min(-300, -96 - reihen * 25 - 10)
+  S.ueberschrift(f, L.STACKS):SetPoint("TOPLEFT", 0, stapelY)
   f.stapel = S.segmente(f, 300, {
     { wert = "voll", text = L.STACKS_FULL, hilfe = L.STACKS_FULL_HELP },
     { wert = "alles", text = L.STACKS_ALL, hilfe = L.STACKS_ALL_HELP },
@@ -313,9 +332,9 @@ local function bauenVerteilen()
     V.Aktiv().stapel = wert
     geaendert()
   end)
-  f.stapel:SetPoint("TOPLEFT", 0, -316)
+  f.stapel:SetPoint("TOPLEFT", 0, stapelY - 16)
   local hilfe = S.absatz(f, B, F.leise)
-  hilfe:SetPoint("TOPLEFT", 0, -346)
+  hilfe:SetPoint("TOPLEFT", 0, stapelY - 46)
   hilfe:SetText(L.DISTRIBUTE_HELP)
 
   function f:Aktualisieren()
@@ -446,9 +465,19 @@ local function bauenEinstellungen()
     f.schalter[i] = h
   end
 
-  S.ueberschrift(f, L.SAFETY):SetPoint("TOPLEFT", 0, -102)
+  -- Leiste und Lasche zurück ans Postfenster (seit 1.2.0 lassen sie sich verschieben)
+  local zurueck = S.textKnopf(f, L.RESET_POSITION, 170, function()
+    ns.Oberflaeche:PositionZuruecksetzen()
+    ns.melde(L.MSG_POSITION_RESET)
+  end)
+  zurueck:SetHeight(20)
+  zurueck:SetPoint("TOPLEFT", 0, -16 - #schalter * 22 - 4)
+  S.tooltip(zurueck, L.RESET_POSITION, L.RESET_POSITION_HELP)
+  f.zurueck = zurueck
+
+  S.ueberschrift(f, L.SAFETY):SetPoint("TOPLEFT", 0, -130)
   local sicher = S.absatz(f, B, F.text)
-  sicher:SetPoint("TOPLEFT", 0, -118)
+  sicher:SetPoint("TOPLEFT", 0, -146)
   sicher:SetText(L.SAFETY_TEXT)
 
   function f:Aktualisieren()
@@ -656,20 +685,27 @@ end
 
 -- Seite: Hilfe -------------------------------------------------------------------------
 
+-- Seit 1.2.0 fünf Abschnitte: im breiten Fenster zwei Spalten (links Anfang und Verteilen, rechts
+-- Senden, Abholen und Befehle), sonst untereinander wie bisher.
 local function bauenHilfe()
   local f = seite("hilfe")
-  local y = 0
+  local zweiSpalten = B >= 600
+  local breite = zweiSpalten and math.floor((B - 24) / 2) or B
+  local y = { 0, 0 }
   for _, abschnitt in ipairs({
-    { L.HELP_START_TITLE, L.HELP_START },
-    { L.HELP_SPLIT_TITLE, L.HELP_SPLIT },
-    { L.HELP_SENDING_TITLE, L.HELP_SENDING },
-    { L.HELP_COMMANDS_TITLE, L.HELP_COMMANDS },
+    { L.HELP_START_TITLE, L.HELP_START, 1 },
+    { L.HELP_SPLIT_TITLE, L.HELP_SPLIT, 1 },
+    { L.HELP_SENDING_TITLE, L.HELP_SENDING, 2 },
+    { L.HELP_TAKE_TITLE, L.HELP_TAKE, 2 },
+    { L.HELP_COMMANDS_TITLE, L.HELP_COMMANDS, 2 },
   }) do
-    S.ueberschrift(f, abschnitt[1]):SetPoint("TOPLEFT", 0, y)
-    local t = S.absatz(f, B, F.text)
-    t:SetPoint("TOPLEFT", 0, y - 16)
+    local spalte = zweiSpalten and abschnitt[3] or 1
+    local x = (spalte - 1) * (breite + 24)
+    S.ueberschrift(f, abschnitt[1]):SetPoint("TOPLEFT", x, y[spalte])
+    local t = S.absatz(f, breite, F.text)
+    t:SetPoint("TOPLEFT", x, y[spalte] - 16)
     t:SetText(abschnitt[2])
-    y = y - 16 - (t:GetStringHeight() or 60) - 18
+    y[spalte] = y[spalte] - 16 - (t:GetStringHeight() or 60) - 14
   end
   function f:Aktualisieren() end
 end

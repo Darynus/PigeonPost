@@ -1,5 +1,6 @@
 -- Oberfläche: Leiste rechts neben dem Postfenster.
--- Zwei Arten: "One character" (ein Empfänger, Kategorien zum Anhaken) und "Distribute"
+-- Oben zwei Richtungen: "Send" (Post verschicken) und "Collect" (Post abholen, Abholen.lua).
+-- Unter Send zwei Arten: "One character" (ein Empfänger, Kategorien zum Anhaken) und "Distribute"
 -- (ein Profil verteilt auf mehrere Chars, siehe Verteilen.lua). In beiden gilt: ein Klick, ein Brief.
 local ADDON, ns = ...
 local L, S = ns.L, ns.Stil
@@ -8,13 +9,30 @@ local F, rgba = S.F, S.rgba
 local O = {}
 ns.Oberflaeche = O
 
-local BREITE, HOEHE, RAND = 250, 494, 10
+-- Platz für die Sende-Arten unter den beiden großen Umschaltern (seit 1.2.0)
+local ARTZEILE = 32
+-- Die Kategorien stehen in zwei Spalten. Seit 1.2.0 sind es sechs Reihen statt vier, alles darunter
+-- rückt um TIEFER nach unten.
+local REIHEN = math.ceil(#ns.KATEGORIEN / 2)
+local TIEFER = (REIHEN - 4) * 20 + ARTZEILE
+local BREITE, HOEHE, RAND = 250, 494 + TIEFER, 10
 local INNEN = BREITE - 2 * RAND
 local SLOT, LUECKE = 35, 4
 local ZEILE = 34
 local LISTE_MAX = 10     -- sichtbare Zeilen der Empfängerliste, der Rest mit dem Mausrad
 local PLAN_ZEILEN = 4
+-- Felder der Vorschau: ein Brief hat höchstens 12 Anhänge. Beim Abholen fehlt der Empfänger, der Platz
+-- reicht für doppelt so viele.
+local FELDER_BRIEF, FELDER_POST = 12, 24
 
+-- Die beiden Richtungen. "Collect" (seit 1.2.0) holt aus dem Posteingang (Abholen.lua) und gilt nur für
+-- diesen Besuch am Briefkasten. Erst war es ein drittes kleines Feld neben den Sende-Arten, dort ging es
+-- unter und „One character“ lief in „Distribute“ (Patrick, 22. Dez).
+local RICHTUNGEN = {
+  { wert = "senden", text = L.KIND_SEND, hilfe = L.KIND_SEND_HELP, bild = "Interface\\Icons\\INV_Letter_15" },
+  { wert = "sammeln", text = L.KIND_TAKE, hilfe = L.KIND_TAKE_HELP, bild = "Interface\\Icons\\INV_Misc_Bag_10" },
+}
+-- Die Sende-Arten, Pigeon Post merkt sich die Wahl
 local ARTEN = {
   { wert = "einzeln", text = L.KIND_ONE, hilfe = L.KIND_ONE_HELP },
   { wert = "verteilen", text = L.KIND_SPLIT, hilfe = L.KIND_SPLIT_HELP },
@@ -22,7 +40,8 @@ local ARTEN = {
 
 local function ich() return UnitGUID("player") end
 local function beschaeftigt() return ns.Versand:Beschaeftigt() end
-local function verteilen() return ns.Verteilen.An() end
+local function sammeln() return O.sammelnAn == true end
+local function verteilen() return ns.Verteilen.An() and not sammeln() end
 -- Reiter "Send Mail" offen? Dort legt ein Rechtsklick in der Tasche den Gegenstand in den Brief.
 -- Beim Reiter "Inbox" benutzt das Spiel ihn, außer Pigeon Post schaltet den Rechtsklick dort um
 -- (O:Rechtsklick).
@@ -120,6 +139,16 @@ end
 -- den Brief (O:Rechtsklick).
 function ns.ArtWaehlen(wert)
   if beschaeftigt() then return O:Aktualisieren() end
+  if ns.Abholen.laeuft then ns.Abholen:Ende(L.TAKE_STOPPED_BY_YOU, "hinweis") end
+  O.sammelnAn = wert == "sammeln"
+  if O.sammelnAn then
+    if O.liste then O.liste:Hide() end
+    -- Abholen geht beim Reiter Inbox; die Wahl von "Collect" ist der Wunsch dazu
+    if sendeReiter() and MailFrameTab1 then MailFrameTab1:Click() end
+    O:Rechtsklick()
+    O:Status("", "hinweis")
+    return O:Aktualisieren()
+  end
   ns.db.verteilung.an = wert == "verteilen"
   if O.liste then O.liste:Hide() end
   O.ausgelassen = {}
@@ -127,6 +156,51 @@ function ns.ArtWaehlen(wert)
   O:Status("", "hinweis")
   O:Aktualisieren()
   if ns.Fenster then ns.Fenster:Aktualisieren() end
+end
+
+-- Send oder Collect. Zurück bei Send gilt wieder die Art, die vorher gewählt war.
+function ns.RichtungWaehlen(wert)
+  if (wert == "sammeln") == sammeln() then return end
+  if wert == "sammeln" then return ns.ArtWaehlen("sammeln") end
+  return ns.ArtWaehlen(ns.Verteilen.An() and "verteilen" or "einzeln")
+end
+
+-- Die beiden großen Umschalter: Symbol und Name, der gewählte golden hinterlegt
+local AN_GRUND = { 0.30, 0.21, 0.03, 1 }
+local function richtungen(parent)
+  local f = CreateFrame("Frame", nil, parent)
+  f:SetSize(INNEN, 28)
+  f.knoepfe = {}
+  local breite = (INNEN - 4) / #RICHTUNGEN
+  for i, r in ipairs(RICHTUNGEN) do
+    local b = S.kasten(f, "Button", F.flaeche, F.rand)
+    b:SetSize(breite, 28)
+    b:SetPoint("LEFT", (i - 1) * (breite + 4), 0)
+    b.wert = r.wert
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetSize(18, 18)
+    b.icon:SetPoint("LEFT", 8, 0)
+    b.icon:SetTexture(r.bild)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b.text = S.schrift(b, "GameFontNormal")
+    b.text:SetPoint("LEFT", b.icon, "RIGHT", 7, 0)
+    b.text:SetText(r.text)
+    b:SetScript("OnClick", function(self) S.klick() ns.RichtungWaehlen(self.wert) end)
+    b:HookScript("OnEnter", function(self) S.randFarbe(self, F.stern) end)
+    b:HookScript("OnLeave", function(self) S.randFarbe(self, self.an and F.stern or F.rand) end)
+    S.tooltip(b, r.text, r.hilfe)
+    f.knoepfe[i] = b
+  end
+  function f:Setzen(wert)
+    for _, b in ipairs(self.knoepfe) do
+      b.an = b.wert == wert
+      S.grundFarbe(b, b.an and AN_GRUND or F.flaeche)
+      S.randFarbe(b, b.an and F.stern or F.rand)
+      b.text:SetTextColor(rgba(b.an and F.stern or F.text))
+      b.icon:SetAlpha(b.an and 1 or 0.75)
+    end
+  end
+  return f
 end
 
 -- Ein Feld der Vorschau, wie ein Anhang im Postfenster
@@ -153,18 +227,24 @@ local function slot(parent, i)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     if not g then
       -- Leeres Feld: sagt, wie ein einzelner Gegenstand in den Brief kommt
-      if verteilen() or beschaeftigt() then return GameTooltip:Hide() end
+      if verteilen() or sammeln() or beschaeftigt() then return GameTooltip:Hide() end
       GameTooltip:SetText(L.BTN_ADD_ITEMS, 1, 1, 1)
       GameTooltip:AddLine(rechtsklickInDenBrief() and L.EMPTY_SLOT_SEND or L.EMPTY_SLOT_INBOX, F.leise[1], F.leise[2], F.leise[3], true)
       return GameTooltip:Show()
     end
-    if g.eigen then
+    if g.ausPost then
+      if not pcall(GameTooltip.SetInboxItem, GameTooltip, g.brief, g.anhang) then GameTooltip:SetText(g.name or "?") end
+      GameTooltip:AddLine(" ")
+      GameTooltip:AddLine(L.RIGHTCLICK_LEAVE, F.leise[1], F.leise[2], F.leise[3])
+      return GameTooltip:Show()
+    elseif g.eigen then
       if not pcall(GameTooltip.SetSendMailItem, GameTooltip, g.anhang) then GameTooltip:SetText(g.name or "?") end
       GameTooltip:AddLine(" ")
       GameTooltip:AddLine(L.ADDED_BY_YOU, F.akzent[1], F.akzent[2], F.akzent[3])
     else
       if not pcall(GameTooltip.SetBagItem, GameTooltip, g.tasche, g.platz) then GameTooltip:SetText(g.name or "?") end
       GameTooltip:AddLine(" ")
+      if g.vorgemerkt then GameTooltip:AddLine(L.ADDED_BY_YOU, F.akzent[1], F.akzent[2], F.akzent[3]) end
     end
     GameTooltip:AddLine(L.RIGHTCLICK_REMOVE, F.leise[1], F.leise[2], F.leise[3])
     GameTooltip:AddLine(L.SHIFT_RIGHTCLICK_NEVER, F.leise[1], F.leise[2], F.leise[3])
@@ -176,10 +256,14 @@ local function slot(parent, i)
   -- nicht ohnehin in den Brief geht.
   s:SetScript("OnClick", function(self, taste)
     if not self.gegenstand then
-      if taste == "LeftButton" and not rechtsklickInDenBrief() then O:ZumSendeReiter() end
+      if taste == "LeftButton" and not sammeln() and not rechtsklickInDenBrief() then O:ZumSendeReiter() end
       return
     end
     if taste ~= "RightButton" then return end
+    if self.gegenstand.ausPost then
+      if not ns.Abholen.laeuft then ns.Abholen:Auslassen(self.gegenstand) end
+      return GameTooltip:Hide()
+    end
     if IsShiftKeyDown and IsShiftKeyDown() then O:NieSenden(self.gegenstand) else O:Auslassen(self.gegenstand) end
     GameTooltip:Hide()
   end)
@@ -189,8 +273,8 @@ local function slot(parent, i)
       self.icon:SetTexture(g.icon)
       self.icon:Show()
       self.zahl:SetText(g.anzahl > 1 and tostring(g.anzahl) or "")
-      -- Selbst angehängt: Rand in der Akzentfarbe, sonst in der Farbe der Qualität
-      S.randFarbe(self, g.eigen and F.akzent or S.qualitaetsFarbe(g.qualitaet))
+      -- Selbst angehängt oder angeklickt: Rand in der Akzentfarbe, sonst in der Farbe der Qualität
+      S.randFarbe(self, (g.eigen or g.vorgemerkt) and F.akzent or S.qualitaetsFarbe(g.qualitaet))
     else
       self.icon:Hide()
       self.zahl:SetText("")
@@ -227,12 +311,65 @@ local function wahlFeld(parent, y, beiKlick)
   return w
 end
 
+-- Verschieben (Patrick, 22. Dez: „damit das nicht überlagert ist mit anderen Add-ons“): Die Leiste
+-- zieht man an einer freien Stelle, die Lasche für sich. Gemerkt wird der Abstand der oberen linken
+-- Ecke zur oberen rechten Ecke des Postfensters, accountweit (O:Anker).
+local function stelleMerken(rahmen, feld)
+  if not MailFrame then return end
+  local l, o = rahmen:GetLeft(), rahmen:GetTop()
+  local r, mo = MailFrame:GetRight(), MailFrame:GetTop()
+  if not (l and o and r and mo) then return end
+  local s, ms = rahmen:GetEffectiveScale() or 1, MailFrame:GetEffectiveScale() or 1
+  ns.db[feld] = {
+    x = math.floor((l * s - r * ms) / s + 0.5),
+    y = math.floor((o * s - mo * ms) / s + 0.5),
+  }
+end
+
+local function ziehbar(rahmen, feld)
+  rahmen:SetMovable(true)
+  rahmen:SetClampedToScreen(true)
+  rahmen:RegisterForDrag("LeftButton")
+  rahmen:HookScript("OnMouseDown", function(self) self.gezogen = false end)
+  rahmen:SetScript("OnDragStart", function(self)
+    self.gezogen = true
+    self:StartMoving()
+  end)
+  rahmen:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    -- Nicht im Layout des Spiels merken, die Stelle hält Pigeon Post selbst
+    if self.SetUserPlaced then pcall(self.SetUserPlaced, self, false) end
+    stelleMerken(self, feld)
+    O:Anker()
+  end)
+end
+
 -- Aufbau ----------------------------------------------------------------------
+
+-- Kleines Beispiel-Material vor dem Namen (Symbol über die Gegenstands-ID, in jeder Sprache). Der
+-- Name endet vor der Zahl rechts und wird notfalls gekürzt, statt hineinzulaufen (Patrick, 22. Dez:
+-- „Consumables“ lief in die Zahl).
+local function kategorieBild(h, k)
+  local bild = k.bild or (k.beispiel and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(k.beispiel))
+  if bild then
+    h.icon = h:CreateTexture(nil, "ARTWORK")
+    h.icon:SetSize(14, 14)
+    h.icon:SetTexture(bild)
+    h.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    h.icon:SetPoint("LEFT", h.box or h.kasten, "RIGHT", 2, 0)
+    h.name:ClearAllPoints()
+    h.name:SetPoint("LEFT", h.icon, "RIGHT", 4, 0)
+  end
+  h.name:SetPoint("RIGHT", h.menge, "LEFT", -2, 0)
+  h.name:SetJustifyH("LEFT")
+  h.name:SetWordWrap(false)
+end
 
 local function bauenEinzeln(p)
   local e = CreateFrame("Frame", nil, p)
   O.einzeln = e
-  e:SetAllPoints()
+  e:SetPoint("TOPLEFT", 0, -ARTZEILE)
+  e:SetPoint("BOTTOMRIGHT")
   S.ueberschrift(e, L.RECIPIENT):SetPoint("TOPLEFT", RAND, -80)
   O.wahl = wahlFeld(e, -94, function()
     if #ns.Register:Empfaenger() == 0 then return ns.Fenster:Zeigen("chars") end
@@ -272,27 +409,41 @@ local function bauenEinzeln(p)
       O:Aktualisieren()
     end)
     h.schluessel = k.schluessel
-    -- Kleines Beispiel-Material vor dem Namen (Symbol über die Gegenstands-ID, in jeder Sprache)
-    local bild = k.bild or (k.beispiel and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(k.beispiel))
-    if bild then
-      h.icon = h:CreateTexture(nil, "ARTWORK")
-      h.icon:SetSize(14, 14)
-      h.icon:SetTexture(bild)
-      h.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-      h.icon:SetPoint("LEFT", h.box or h.kasten, "RIGHT", 2, 0)
-      h.name:ClearAllPoints()
-      h.name:SetPoint("LEFT", h.icon, "RIGHT", 4, 0)
-    end
+    kategorieBild(h, k)
     local spalte, reihe = (i - 1) % 2, math.floor((i - 1) / 2)
     h:SetPoint("TOPLEFT", RAND + spalte * ((INNEN + 6) / 2), -154 - reihe * 20)
     O.haken[i] = h
   end
 end
 
+-- Abholen (Collect): Kategorien zum Abholen, eigene Haken, accountweit
+local function bauenSammeln(p)
+  local s = CreateFrame("Frame", nil, p)
+  O.sammeln = s
+  s:SetAllPoints()
+  S.ueberschrift(s, L.TAKE_THESE):SetPoint("TOPLEFT", RAND, -88)
+  O.sammelHaken = {}
+  for i, k in ipairs(ns.KATEGORIEN) do
+    local h = S.haken(s, (INNEN - 6) / 2, k.kurz, k.hilfe, function(knopf, an)
+      if ns.Abholen.laeuft then return O:Aktualisieren() end
+      ns.Abholen.Kategorien()[knopf.schluessel] = an
+      O:Aktualisieren()
+    end)
+    h.schluessel = k.schluessel
+    kategorieBild(h, k)
+    local spalte, reihe = (i - 1) % 2, math.floor((i - 1) / 2)
+    h:SetPoint("TOPLEFT", RAND + spalte * ((INNEN + 6) / 2), -102 - reihe * 20)
+    O.sammelHaken[i] = h
+  end
+  O.sammelInfo = S.absatz(s, INNEN, F.leise)
+  O.sammelInfo:SetPoint("TOPLEFT", RAND, -108 - REIHEN * 20)
+end
+
 local function bauenVerteilen(p)
   local v = CreateFrame("Frame", nil, p)
   O.verteilen = v
-  v:SetAllPoints()
+  v:SetPoint("TOPLEFT", 0, -ARTZEILE)
+  v:SetPoint("BOTTOMRIGHT")
   S.ueberschrift(v, L.PROFILE):SetPoint("TOPLEFT", RAND, -80)
   O.profil = wahlFeld(v, -94, function(feld)
     local eintraege = {}
@@ -344,6 +495,7 @@ function O:Bauen()
   self.panel = p
   p:SetSize(BREITE, HOEHE + versatz)
   p:EnableMouse(true)
+  ziehbar(p, "leistePos")
   local einklappen = function() ns.db.eingeklappt = true O:Sichtbarkeit() end
   local optionen = S.textKnopf(p, L.OPTIONS, 60, function() ns.Fenster:Zeigen("einstellungen") end)
   optionen:SetHeight(20)
@@ -382,12 +534,15 @@ function O:Bauen()
   if self.echt then c:SetFrameLevel((p:GetFrameLevel() or 1) + 4) end
   self.inhalt = c
 
-  -- Einzelbrief oder Verteilen
+  -- Senden oder Abholen, darunter beim Senden: Einzelbrief oder Verteilen
+  self.richtung = richtungen(c)
+  self.richtung:SetPoint("TOPLEFT", RAND, -52)
   self.art = S.segmente(c, INNEN, ARTEN, ns.ArtWaehlen)
-  self.art:SetPoint("TOPLEFT", RAND, -52)
+  self.art:SetPoint("TOPLEFT", RAND, -84)
 
   bauenEinzeln(c)
   bauenVerteilen(c)
+  bauenSammeln(c)
 
   -- Nur volle Stapel: im Einzelbrief für den Empfänger, beim Verteilen für das Profil
   self.stapel = S.haken(c, INNEN, L.STACKS_FULL, L.STACKS_FULL_HELP, function(_, an)
@@ -401,37 +556,35 @@ function O:Bauen()
     O:Aktualisieren()
     if ns.Fenster then ns.Fenster:Aktualisieren() end
   end)
-  self.stapel:SetPoint("TOPLEFT", RAND, -242)
+  self.stapel:SetPoint("TOPLEFT", RAND, -242 - TIEFER)
 
   -- Vorschau
   self.vorschauTitel = S.ueberschrift(c, L.NEXT_LETTER)
-  self.vorschauTitel:SetPoint("TOPLEFT", RAND, -272)
   self.vorschauTitel:SetWidth(INNEN - 50)
   self.vorschauTitel:SetJustifyH("LEFT")
   self.vorschauTitel:SetWordWrap(false)
   self.anzahl = S.schrift(c, "GameFontHighlightSmall", F.leise)
-  self.anzahl:SetPoint("TOPRIGHT", -RAND, -272)
   local raster = CreateFrame("Frame", nil, c)
-  raster:SetSize(INNEN, 2 * SLOT + LUECKE)
-  raster:SetPoint("TOPLEFT", RAND, -286)
+  self.raster = raster
   self.slots = {}
-  for i = 1, 12 do self.slots[i] = slot(raster, i) end
+  for i = 1, FELDER_POST do self.slots[i] = slot(raster, i) end
+  self:VorschauAnordnen(FELDER_BRIEF)
   -- Infozeile darf zweizeilig sein, damit das Porto nicht abgeschnitten wird
   self.info = S.absatz(c, INNEN, F.leise)
-  self.info:SetPoint("TOPLEFT", RAND, -366)
+  self.info:SetPoint("TOPLEFT", RAND, -366 - TIEFER)
   -- Herausgenommene Gegenstände zurück in den Brief
   self.zurueck = S.textKnopf(c, "", 62, function()
     O.ausgelassen = {}
     O:Aktualisieren()
   end)
   self.zurueck:SetHeight(16)
-  self.zurueck:SetPoint("TOPRIGHT", -RAND, -363)
+  self.zurueck:SetPoint("TOPRIGHT", -RAND, -363 - TIEFER)
   S.tooltip(self.zurueck, L.PUT_BACK, L.PUT_BACK_HELP)
 
   -- Gold für den nächsten Brief, nur im Einzelbrief
   self.goldZeile = CreateFrame("Frame", nil, c)
   self.goldZeile:SetSize(INNEN, 22)
-  self.goldZeile:SetPoint("TOPLEFT", RAND, -396)
+  self.goldZeile:SetPoint("TOPLEFT", RAND, -396 - TIEFER)
   self.goldZeile:EnableMouse(true)
   local goldText = S.schrift(self.goldZeile, "GameFontNormalSmall")
   goldText:SetPoint("LEFT", 0, 0)
@@ -442,15 +595,15 @@ function O:Bauen()
 
   -- Knopf und Meldung
   self.knopf = S.knopf(c, INNEN, 30)
-  self.knopf:SetPoint("TOPLEFT", RAND, -424)
+  self.knopf:SetPoint("TOPLEFT", RAND, -424 - TIEFER)
   self.knopf:SetScript("OnClick", function() O:Klick() end)
   self.meldung = S.absatz(c, INNEN, F.leise)
-  self.meldung:SetPoint("TOPLEFT", RAND, -460)
+  self.meldung:SetPoint("TOPLEFT", RAND, -460 - TIEFER)
   self.meldung:SetJustifyH("CENTER")
   -- Beim Reiter "Inbox" statt des Hinweises: ein Klick führt zum Reiter "Send Mail"
   self.einzelKnopf = S.textKnopf(c, L.BTN_ADD_ITEMS, 130, function() O:ZumSendeReiter() end)
   self.einzelKnopf:SetHeight(20)
-  self.einzelKnopf:SetPoint("TOP", 0, -458)
+  self.einzelKnopf:SetPoint("TOP", 0, -458 - TIEFER)
   S.tooltip(self.einzelKnopf, L.BTN_ADD_ITEMS, L.BTN_ADD_ITEMS_HELP)
 
   -- Eingeklappt: kleiner Knopf mit Icon am Postfenster
@@ -463,7 +616,10 @@ function O:Bauen()
   laschenIcon:SetTexture(S.ICON)
   lasche:HookScript("OnEnter", function(self) S.randFarbe(self, F.akzent) end)
   lasche:HookScript("OnLeave", function(self) S.randFarbe(self, F.rand) end)
-  lasche:SetScript("OnClick", function()
+  ziehbar(lasche, "laschePos")
+  lasche:SetScript("OnClick", function(self)
+    -- Nach dem Ziehen kein Aufklappen
+    if self.gezogen then self.gezogen = false return end
     S.klick()
     O:Aufklappen()
   end)
@@ -478,7 +634,10 @@ function O:Bauen()
     O.liste:Hide()
     if not (MailFrame and MailFrame:IsShown()) then ns.Versand:BriefkastenZu() end
   end)
-  MailFrame:HookScript("OnHide", function() O.sitzung, O.rechtsklickAn = false, false end)
+  MailFrame:HookScript("OnHide", function()
+    O.sitzung, O.rechtsklickAn, O.sammelnAn = false, false, false
+    ns.Abholen:BriefkastenZu()
+  end)
   -- Reiter gewechselt: der Hinweis unter dem Knopf hängt daran
   if SendMailFrame and SendMailFrame.HookScript then
     SendMailFrame:HookScript("OnShow", function() O:Zeile() end)
@@ -493,15 +652,50 @@ function O:Bauen()
   self:Anker()
 end
 
+-- Überschrift, Zahl und Felder der Vorschau. Unten endet sie immer an derselben Stelle, mehr Reihen
+-- wachsen nach oben.
+function O:VorschauAnordnen(felder)
+  if self.felder == felder then return end
+  self.felder = felder
+  local reihen = felder / 6
+  local y = -286 - TIEFER + (reihen - 2) * (SLOT + LUECKE)
+  self.vorschauTitel:ClearAllPoints()
+  self.vorschauTitel:SetPoint("TOPLEFT", RAND, y + 14)
+  self.anzahl:ClearAllPoints()
+  self.anzahl:SetPoint("TOPRIGHT", -RAND, y + 14)
+  self.raster:ClearAllPoints()
+  self.raster:SetPoint("TOPLEFT", RAND, y)
+  self.raster:SetSize(INNEN, reihen * (SLOT + LUECKE) - LUECKE)
+  for i, s in ipairs(self.slots) do s:SetShown(i <= felder) end
+end
+
+-- Ohne eigene Stelle sitzen Leiste und Lasche rechts am Postfenster und rücken neben einen geöffneten
+-- Brief. Hat der Spieler sie verschoben, bleiben sie an seiner Stelle, gemessen von der oberen rechten
+-- Ecke des Postfensters (rücken also mit, wenn das Postfenster woanders steht).
 function O:Anker()
   if not self.panel then return end
   local neben = MailFrame
   if OpenMailFrame and OpenMailFrame:IsShown() then neben = OpenMailFrame end
+  local leiste, lasche = ns.db.leistePos, ns.db.laschePos
   self.panel:ClearAllPoints()
-  -- Das Porträt des echten Fensters ragt links heraus, deshalb etwas mehr Abstand
-  self.panel:SetPoint("TOPLEFT", neben, "TOPRIGHT", self.echt and 14 or 4, 0)
+  if leiste then
+    self.panel:SetPoint("TOPLEFT", MailFrame, "TOPRIGHT", leiste.x, leiste.y)
+  else
+    -- Das Porträt des echten Fensters ragt links heraus, deshalb etwas mehr Abstand
+    self.panel:SetPoint("TOPLEFT", neben, "TOPRIGHT", self.echt and 14 or 4, 0)
+  end
   self.lasche:ClearAllPoints()
-  self.lasche:SetPoint("TOPLEFT", neben, "TOPRIGHT", 4, -40)
+  if lasche then
+    self.lasche:SetPoint("TOPLEFT", MailFrame, "TOPRIGHT", lasche.x, lasche.y)
+  else
+    self.lasche:SetPoint("TOPLEFT", neben, "TOPRIGHT", 4, -40)
+  end
+end
+
+-- Leiste und Lasche wieder ans Postfenster (Optionen, /pigeon reset)
+function O:PositionZuruecksetzen()
+  ns.db.leistePos, ns.db.laschePos = nil, nil
+  self:Anker()
 end
 
 -- Empfängerliste ----------------------------------------------------------------
@@ -597,7 +791,9 @@ end
 function O:Zeile()
   if not self.meldung then return end
   local text, art, knopf = self.statusText, self.statusArt, false
-  if not text or text == "" then
+  if (not text or text == "") and sammeln() then
+    text, art = ns.Abholen.laeuft and "" or L.TAKE_HINT, "leise"
+  elseif not text or text == "" then
     art = "leise"
     local post = sendeReiter() and postImEingang() or 0
     if beschaeftigt() then
@@ -637,7 +833,7 @@ end
 function O:Rechtsklick()
   self.rechtsklickAn = false
   if not (SetSendMailShowing and MailFrame and MailFrame:IsShown()) or sendeReiter() then return end
-  local an = (self.panel and self.panel:IsVisible() and not verteilen()) and true or false
+  local an = (self.panel and self.panel:IsVisible() and not verteilen() and not sammeln()) and true or false
   if pcall(SetSendMailShowing, an) then self.rechtsklickAn = an end
 end
 
@@ -683,11 +879,11 @@ local function anzeigenEinzeln(self)
     w.info:SetText(L.NO_CHARS_HINT)
   end
 
-  -- Was der Spieler selbst angehängt hat, kommt zuerst in den Brief
+  -- Was der Spieler selbst angehängt oder für die Folgebriefe angeklickt hat, kommt zuerst in den Brief
   local eigene = ns.Versand:EigeneAnhaenge()
   local brief, alle, menge, reste
   if self.regel then
-    brief, alle, menge, reste = ns.Regeln.NaechsterBrief(self.regel, self.ausgelassen, eigene)
+    brief, alle, menge, reste = ns.Regeln.NaechsterBrief(self.regel, self.ausgelassen, eigene, ns.Versand.folge)
   else
     brief, alle, menge, reste = {}, {}, {}, 0
   end
@@ -747,9 +943,16 @@ function O:Aktualisieren()
   if not (self.panel and self.panel:IsVisible()) then return end
   local v = ns.Versand
   local split = verteilen()
+  local holen = sammeln()
+  self.richtung:Setzen(holen and "sammeln" or "senden")
+  self.art:SetShown(not holen)
   self.art:Setzen(split and "verteilen" or "einzeln")
-  self.einzeln:SetShown(not split)
+  self:VorschauAnordnen(holen and FELDER_POST or FELDER_BRIEF)
+  self.einzeln:SetShown(not split and not holen)
   self.verteilen:SetShown(split)
+  self.sammeln:SetShown(holen)
+  self.stapel:SetShown(not holen)
+  if holen then return self:AnzeigenSammeln() end
 
   local brief, alle, empfaengerZahl, reste, briefe
   if split then
@@ -770,7 +973,7 @@ function O:Aktualisieren()
 
   self.vorschauTitel:SetText(split and empf and string.format(L.NEXT_LETTER_TO, ns.Register:Anzeigename(empf)) or L.NEXT_LETTER)
 
-  for i = 1, 12 do self.slots[i]:Zeigen(brief[i]) end
+  for i, s in ipairs(self.slots) do s:Zeigen(brief[i]) end
   local raus = 0
   for _ in pairs(self.ausgelassen or {}) do raus = raus + 1 end
   self.zurueck.text:SetText(string.format(L.PUT_BACK_N, raus))
@@ -817,9 +1020,45 @@ function O:Aktualisieren()
   self:Zeile()
 end
 
+-- Abholen: was im Posteingang zu den Haken passt, die ersten 24 in der Vorschau
+function O:AnzeigenSammeln()
+  local A = ns.Abholen
+  local passend, menge, briefe, nachnahme = A.Anhaenge()
+  local an = A.Kategorien()
+  for _, h in ipairs(self.sammelHaken) do
+    h:Setzen(an[h.schluessel])
+    h.menge:SetText(menge[h.schluessel] and tostring(menge[h.schluessel]) or "")
+  end
+  self.goldZeile:Hide()
+  self.zurueck:Hide()
+  self.info:SetWidth(INNEN)
+  self.vorschauTitel:SetText(L.IN_YOUR_MAIL)
+  for i, s in ipairs(self.slots) do s:Zeigen(passend[i]) end
+  local n = #passend
+  self.anzahl:SetText(n > FELDER_POST and string.format(L.X_OF_Y, FELDER_POST, n) or "")
+  local post = postImEingang()
+  if post == 0 then
+    self.sammelInfo:SetText(L.TAKE_NO_MAIL)
+    self.info:SetText("")
+  else
+    self.sammelInfo:SetText(nachnahme > 0 and string.format(L.TAKE_COD, nachnahme) or "")
+    self.info:SetText(n > 0 and string.format(L.TAKE_INFO, ns.anhaenge(n),
+      briefe == 1 and L.ONE_LETTER or string.format(L.N_LETTERS, briefe)) or L.TAKE_NOTHING)
+  end
+  if A.laeuft then
+    self.knopf:Aussehen(L.BTN_TAKE_STOP, F.akzent, true)
+  elseif n == 0 then
+    self.knopf:Aussehen(L.BTN_TAKE_NOTHING, F.akzent, false)
+  else
+    self.knopf:Aussehen(string.format(L.BTN_TAKE, ns.anhaenge(n)), F.akzent, true)
+  end
+  self:Zeile()
+end
+
 -- Der große Knopf: genau ein Brief
 function O:Klick()
   self.liste:Hide()
+  if sammeln() then return ns.Abholen:Umschalten() end
   if ns.Versand:Beschaeftigt() or not ersterBrief() then return end
   if verteilen() and ns.Versand.zustand == "bereit" then
     local empf = self.empfaenger
@@ -864,9 +1103,33 @@ function O:Auslassen(g)
     ClickSendMailItemButton(g.anhang, true)
     return self:Aktualisieren()
   end
+  if g.vorgemerkt then
+    ns.Versand:VormerkungLoeschen(ns.Regeln.Platz(g))
+    -- Ginge er sonst gleich über seine Kategorie wieder mit, wird er zusätzlich ausgelassen
+    if not (g.kategorie and self.regel and self.regel.kategorien[g.kategorie]) then return self:Aktualisieren() end
+  end
   self.ausgelassen = self.ausgelassen or {}
   self.ausgelassen[ns.Regeln.Platz(g)] = true
   self:Aktualisieren()
+end
+
+-- Rechtsklick in der Tasche, während der Brief schon voll ist: für die Folgebriefe merken. Das Spiel
+-- meldet den Klick, bevor feststeht, ob der Gegenstand noch in den Brief ging, deshalb im nächsten Bild.
+function O:TascheGeklickt(tasche, platz)
+  if not (self.panel and self.panel:IsVisible()) or verteilen() or sammeln() then return end
+  if not rechtsklickInDenBrief() or type(tasche) ~= "number" or type(platz) ~= "number" then return end
+  C_Timer.After(0, function()
+    if not (MailFrame and MailFrame:IsShown()) then return end
+    local g, nr = ns.Versand:Vormerken(tasche, platz)
+    if not g then return end
+    if nr then
+      if O.ausgelassen then O.ausgelassen[ns.Regeln.Platz(g)] = nil end
+      O:Status(string.format(L.MSG_NEXT_LETTER, g.name or g.itemID, nr), "erfolg")
+    else
+      O:Status(string.format(L.ERR_NEVER_LISTED, g.name or g.itemID), "hinweis")
+    end
+    O:Aktualisieren()
+  end)
 end
 
 -- Briefkasten geht auf. Forever meldet MAIL_SHOW mehrmals: Herausgenommenes und Meldung nur
@@ -878,6 +1141,7 @@ function O:Oeffnen()
   if not self.sitzung then
     self.sitzung = true
     self.ausgelassen = {}
+    ns.Versand.folge = {}
     self.postfachGeprueft = false
     self:Status("", "hinweis")
     -- Ohne Empfänger (nur ein Char) erst einmal eingeklappt, mit Hinweis im Tooltip
@@ -893,6 +1157,10 @@ function O:Oeffnen()
       O:Rechtsklick()
       O:Zeile()
     end)
+  end
+  if not self.tascheBeobachtet and hooksecurefunc and C_Timer and C_Container and C_Container.UseContainerItem then
+    self.tascheBeobachtet = true
+    hooksecurefunc(C_Container, "UseContainerItem", function(tasche, platz) O:TascheGeklickt(tasche, platz) end)
   end
   self:Anker()
   self:Sichtbarkeit()
@@ -936,6 +1204,7 @@ function O:PostfachPruefen()
   if not (self.panel and self.panel:IsVisible()) then return end
   self:Rechtsklick()
   self:Zeile()
+  if sammeln() then self:Bald() end
   if self.postfachGeprueft or not (C_Timer and C_Timer.After) then return end
   self.postfachGeprueft = true
   C_Timer.After(0.3, function()

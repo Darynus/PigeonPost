@@ -52,8 +52,34 @@ end
 local function nachListe(itemID, d)
   local kategorie = ns.BEKANNT[itemID]
   if not kategorie then return nil end
-  if d.klasse == K.HANDELSWAREN or d.klasse == K.EDELSTEIN then return kategorie end
-  if d.klasse == K.VERBRAUCH and ns.KATEGORIE[kategorie].auchVerbrauch then return kategorie end
+  local k = ns.KATEGORIE[kategorie]
+  if k.jedeKlasse or d.klasse == K.HANDELSWAREN or d.klasse == K.EDELSTEIN then return kategorie end
+  if d.klasse == K.VERBRAUCH and k.auchVerbrauch then return kategorie end
+end
+
+-- Kategorie eines Verbrauchsguts nach seiner Unterklasse: Trank, Elixier und Fläschchen "Consumables",
+-- Schriftrolle "Scrolls", alles andere keine. Die Unterklassen so, wie das Spiel sie bei den Beispielen
+-- aus Daten.lua meldet. Einmal gelesen, bleiben sie gemerkt.
+local verbrauchArten
+local function verbrauchKategorie(unterklasse)
+  if unterklasse == nil then return nil end
+  if not verbrauchArten then
+    local sofort, arten = sofortInfo(), {}
+    for _, b in ipairs(ns.VERBRAUCH_BEISPIELE) do
+      local klasse, unter
+      if sofort then klasse, unter = select(6, sofort(b.id)) end
+      if klasse ~= K.VERBRAUCH or unter == nil then arten = nil break end
+      arten[unter] = b.kategorie
+    end
+    -- Kennt das Spiel ein Beispiel nicht, gelten die Zahlen der Spieldaten (1 Trank bis 4 Schriftrolle)
+    -- nur für diesmal; beim nächsten Gegenstand wird wieder gefragt.
+    if not arten then
+      if unterklasse == 4 then return "rollen" end
+      return unterklasse >= 1 and unterklasse <= 3 and "verbrauch" or nil
+    end
+    verbrauchArten = arten
+  end
+  return verbrauchArten[unterklasse]
 end
 
 local function nachKlasse(d)
@@ -63,12 +89,32 @@ local function nachKlasse(d)
     end
   elseif (d.klasse == K.WAFFE or d.klasse == K.RUESTUNG) and d.qualitaet == ns.QUALITAET_GRUEN then
     return "gruen"
+  elseif d.klasse == K.VERBRAUCH then
+    return verbrauchKategorie(d.unterklasse)
+  elseif d.klasse == K.REZEPT and ns.REZEPT_BERUF[d.unterklasse] then
+    return "rezepte"
   end
 end
 
--- Kategorie eines Gegenstands. Die feste Liste hat Vorrang vor der Unterklasse.
+-- Beruf (Fertigkeitslinie) eines Rezepts, nil bei allem anderen
+function Regeln.Beruf(g)
+  if g.kategorie ~= "rezepte" then return nil end
+  return ns.REZEPT_BERUF[g.unterklasse]
+end
+
+-- Darf dieser Gegenstand an diesen Empfänger? Nur Rezepte haben eine Bedingung: Der Empfänger hat
+-- den Beruf (Patrick, 22. Dez: Rezepte, etwa aus dem Raid, an den Char mit dem passenden Beruf).
+function Regeln.PasstZu(g, guid)
+  local beruf = Regeln.Beruf(g)
+  if not beruf then return true end
+  return ns.Register:Beruf(guid and ns.db.chars[guid], beruf) ~= nil
+end
+
+-- Kategorie eines Gegenstands. Die feste Liste hat Vorrang vor der Unterklasse, Werkzeug (Ruten der
+-- Verzauberer) hat nie eine.
 -- Rückgabe: Kategorie, über Liste erkannt, über Klasse erkannt
 function Regeln.Kategorie(itemID, d)
+  if ns.WERKZEUG[itemID] then return nil, false, false end
   local liste, klasse = nachListe(itemID, d), nachKlasse(d)
   return liste or klasse, liste ~= nil, klasse ~= nil
 end
@@ -118,6 +164,8 @@ function Regeln.Fuer(guid)
     for _, k in ipairs(ns.KATEGORIEN) do r.kategorien[k.schluessel] = k.standard end
     if guid then ns.db.regeln[guid] = r end
   end
+  -- Für Regeln.PasstZu (Rezepte nur für die Berufe des Empfängers)
+  r.guid = guid
   return r
 end
 
@@ -158,7 +206,7 @@ end
 function Regeln.Auswahl(regel, ausgelassen)
   local liste, menge, reste = {}, {}, 0
   for _, g in ipairs(Regeln.Taschen()) do
-    if g.kategorie and Regeln.Sendbar(g) then
+    if g.kategorie and Regeln.Sendbar(g) and Regeln.PasstZu(g, regel.guid) then
       menge[g.kategorie] = (menge[g.kategorie] or 0) + g.anzahl
       if regel.kategorien[g.kategorie] and not g.gesperrt and not (ausgelassen and ausgelassen[Regeln.Platz(g)]) then
         if Regeln.StapelPasst(g, regel.stapel) then table.insert(liste, g) else reste = reste + 1 end
@@ -181,10 +229,34 @@ function Regeln.GleicherBrief(a, b)
   return true
 end
 
--- Der nächste Brief: höchstens 12 Anhänge, zuerst was der Spieler selbst angehängt hat (eigen),
--- dann die Auswahl. Dazu alle passenden Gegenstände und die Mengen.
-function Regeln.NaechsterBrief(regel, ausgelassen, eigen)
-  local alle, menge, reste = Regeln.Auswahl(regel, ausgelassen)
+-- Gegenstände, die der Spieler bei vollem Brief weiter angeklickt hat (Versand.folge, Liste von
+-- Regeln.Platz), in der Reihenfolge der Klicks. Was gerade im Postfenster hängt (gesperrt), nicht mehr
+-- da ist oder nicht mitdarf, fehlt.
+function Regeln.Vorgemerkte(folge)
+  local liste = {}
+  if not folge or #folge == 0 then return liste end
+  local da = {}
+  for _, g in ipairs(Regeln.Taschen()) do da[Regeln.Platz(g)] = g end
+  for _, schluessel in ipairs(folge) do
+    local g = da[schluessel]
+    if g and not g.gesperrt and Regeln.Sendbar(g) then
+      g.vorgemerkt = true
+      table.insert(liste, g)
+    end
+  end
+  return liste
+end
+
+-- Der nächste Brief: höchstens 12 Anhänge, zuerst was der Spieler selbst angehängt hat (eigen), dann
+-- was er für die Folgebriefe angeklickt hat (folge), dann die Auswahl. Dazu alle Gegenstände außer den
+-- eigenen und die Mengen.
+function Regeln.NaechsterBrief(regel, ausgelassen, eigen, folge)
+  local auswahl, menge, reste = Regeln.Auswahl(regel, ausgelassen)
+  local alle, schon = Regeln.Vorgemerkte(folge), {}
+  for _, g in ipairs(alle) do schon[Regeln.Platz(g)] = true end
+  for _, g in ipairs(auswahl) do
+    if not schon[Regeln.Platz(g)] then table.insert(alle, g) end
+  end
   local brief = {}
   for _, g in ipairs(eigen or {}) do table.insert(brief, g) end
   for _, g in ipairs(alle) do
@@ -197,7 +269,8 @@ end
 -- Katalog: geht alle Gegenstands-IDs der Spieldaten durch und hält fest, wie Pigeon Post
 -- Handelswaren und Edelsteine einordnet. Nur auf Befehl, nur im Client, keine Serveranfragen.
 -- Verteilt auf viele Bilder, damit das Spiel nicht ruckelt.
-local KATALOG_BIS = 250000
+-- Forever vergibt IDs bis knapp 290000 (Dez 2026), deshalb bis 300000
+local KATALOG_BIS = 300000
 local KATALOG_SCHRITT = 2500
 
 function Regeln.KatalogStarten(fortschritt, fertig)

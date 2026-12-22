@@ -5,6 +5,7 @@ local L = ns.L
 local BEFEHLE = {
   { "", L.CMD_WINDOW },
   { "panel", L.CMD_PANEL },
+  { "reset", L.CMD_RESET },
   { "split", L.CMD_SPLIT },
   { "profile <name>", L.CMD_PROFILE },
   { "favorite <name>", L.CMD_FAVORITE },
@@ -71,6 +72,9 @@ SlashCmdList.PIGEONPOST = function(eingabe)
     else
       ns.melde(L.ERR_MAILBOX_CLOSED)
     end
+  elseif wort == "reset" then
+    ns.Oberflaeche:PositionZuruecksetzen()
+    ns.melde(L.MSG_POSITION_RESET)
   elseif wort == "split" then
     if ns.Versand:Beschaeftigt() then return ns.melde(L.ERR_BUSY) end
     ns.ArtWaehlen(ns.Verteilen.An() and "einzeln" or "verteilen")

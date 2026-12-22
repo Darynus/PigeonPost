@@ -5,13 +5,18 @@
 --   Nachnahme im Postfenster des Spiels, Anhänge genau wie in der Vorschau.
 -- Was der Spieler selbst angehängt hat (Rechtsklick in der Tasche beim Reiter "Send Mail"), gehört
 -- zum nächsten Brief, wenn er an einen Char geht (nicht beim Verteilen).
+-- Ist der Brief voll, merkt sich Pigeon Post jeden weiteren Rechtsklick für die Folgebriefe (folge).
+-- Auch dann gilt: ein Klick auf den Knopf, ein Brief.
 -- Gold (Patrick, 13. Nov, neue Regel 1): nur der Betrag, den der Spieler in Pigeon Post eingetippt
 -- und in der Rückfrage bestätigt hat, nur an Chars aus dem Register, mit diesem einen Brief.
 -- SetSendMailMoney steht nur hier, direkt vor SendMail. SetSendMailCOD wird nie aufgerufen.
 local ADDON, ns = ...
 local L = ns.L
 
-local Versand = { zustand = "bereit" }
+local Versand = {
+  zustand = "bereit",
+  folge = {},   -- für die Folgebriefe angeklickt: Regeln.Platz, in der Reihenfolge der Klicks
+}
 ns.Versand = Versand
 
 local PRUEF_TAKT = 0.2      -- Sekunden zwischen zwei Prüfungen der Anhänge
@@ -122,6 +127,47 @@ function Versand:EigeneAnhaenge()
   return liste
 end
 
+-- Folgebriefe (Patrick, 22. Dez: „Ich möchte aber weiter rechtsklicken, also wenn ich über 12 Items bin,
+-- dass die dann auch in der Folgemail hinzugefügt werden“). Das Spiel hängt höchstens 12 Gegenstände an.
+-- Ist der Brief voll, bleibt der angeklickte Gegenstand in der Tasche und steht auf dieser Liste.
+-- Rückgabe: der Gegenstand und die Nummer des Briefs, in dem er mitgeht, sonst nil
+function Versand:Vormerken(tasche, platz)
+  local max = ns.Regeln.MaxAnhaenge()
+  local _, voll = anhaenge()
+  if voll < max then return nil end
+  for _, g in ipairs(ns.Regeln.Taschen()) do
+    if g.tasche == tasche and g.platz == platz then
+      -- Gesperrt: hängt schon im Brief. Gebunden: dazu meldet sich das Spiel selbst.
+      if g.gesperrt or g.gebunden then return nil end
+      local schluessel = ns.Regeln.Platz(g)
+      local nr
+      for i, s in ipairs(self.folge) do if s == schluessel then nr = i end end
+      if not nr and not ns.db.nie[g.itemID] then
+        table.insert(self.folge, schluessel)
+        nr = #self.folge
+      end
+      return g, nr and math.ceil((voll + nr) / max)
+    end
+  end
+end
+
+function Versand:VormerkungLoeschen(schluessel)
+  for i = #self.folge, 1, -1 do
+    if self.folge[i] == schluessel then table.remove(self.folge, i) end
+  end
+end
+
+-- Verschickte und weggeräumte Gegenstände von der Liste nehmen. Sonst ginge später mit, was zufällig auf
+-- demselben Taschenplatz landet (zum Beispiel beim Abholen).
+ns.Ereignis("BAG_UPDATE_DELAYED", function()
+  if #Versand.folge == 0 then return end
+  local da = {}
+  for _, g in ipairs(ns.Regeln.Taschen()) do da[ns.Regeln.Platz(g)] = true end
+  for i = #Versand.folge, 1, -1 do
+    if not da[Versand.folge[i]] then table.remove(Versand.folge, i) end
+  end
+end)
+
 -- Nimmt wieder heraus, was Pigeon Post in diesen Brief gelegt hat. Eigene Anhänge des Spielers bleiben.
 function Versand:AnhaengeLeeren()
   for _, g in ipairs(self.brief or {}) do
@@ -158,7 +204,7 @@ function Versand:Klick(empfaenger, quelle, ausgelassen, vorschau, gold)
     if #eigene > 0 then return status(L.ERR_ALREADY_ATTACHED, "fehler") end
     brief = quelle()
   elseif type(quelle) == "table" then
-    brief = ns.Regeln.NaechsterBrief(quelle, ausgelassen, eigene)
+    brief = ns.Regeln.NaechsterBrief(quelle, ausgelassen, eigene, self.folge)
   else
     brief = {}
   end

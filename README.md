@@ -17,6 +17,14 @@ You farm herbs and ore on one character, but your alchemist, blacksmith or bank 
 
 ![One click, one letter](images/pigeonpost-1-ablauf.png)
 
+## New in 1.2
+
+- **Collect from your mail**: pick *Collect* in the panel, tick what you want and click *Take*. Herbs, crates, recipes or anything else with a category come out of your Inbox one by one. Letters with COD and gold stay untouched.
+- **New categories**: **Potions** (potions, elixirs, flasks, weapon oils and sharpening stones), **Scrolls**, **Crates** (Waylaid Crates, Sealed Crates, Sealed Writs and Craftsman's Writs, great for your bank character), **Recipes** (each recipe to the character with that profession) and **Elemental**.
+- **More than 12 items**: a letter holds 12, so just keep right-clicking. The rest goes into the letters after it, one click per letter.
+- **Move the panel** wherever it fits, for example when another addon sits next to your mailbox. Drag it on an empty spot, and drag the small button too. `/pigeon reset` puts both back.
+- **Fixed**: Lesser Wizard Oil no longer goes out with Enchanting, and your enchanter keeps its rod.
+
 ## New in 1.1
 
 - **Send gold to your alts**: type the amount into the Gold row. It goes with the next letter, for example with your materials and the deposit for the auction house, or on its own. Pigeon Post asks before it sends gold.
@@ -28,9 +36,10 @@ You farm herbs and ore on one character, but your alchemist, blacksmith or bank 
 - **Panel next to the mailbox**: choose a recipient, choose what to send, see the next letter before it goes out.
 - **Only your own characters**: Pigeon Post lists the characters you have logged in with. There is no text field for names.
 - **Favorite recipient**: mark your bank character with a star. It is preselected on every character.
-- **Categories**: Herbs, Mining, Cloth, Leather, Enchanting, Cooking and Green gear.
+- **Categories**: Herbs, Mining, Cloth, Leather, Enchanting, Cooking, Green gear, Elemental, Potions, Scrolls, Crates and Recipes.
 - **Single items**: right-click anything that is not soulbound in your bags to add it to the next letter. With One character and the panel open this works on the Inbox tab too, so you can read your mail and fill your letter at the same time. With an empty mailbox the Send Mail tab opens by itself.
 - **Gold for your alts**: type an amount into the Gold row below the preview. It goes with the next letter after you confirm it, only to your own characters.
+- **Collect from your mail**: pick *Collect* in the panel and take items out of your Inbox by category. Letters with COD and gold stay untouched.
 - **Full stacks only** or **everything**, **Never send** list, **history**, **item check** and a **tooltip line** with the category.
 - **Works in every game language**: items are recognized by the game's own item data, never by names.
 
@@ -56,6 +65,7 @@ Herbs to your alchemist, ore to your blacksmith, cloth to your tailor, everythin
 |---|---|
 | `/pigeon` | open or close the Pigeon Post window |
 | `/pigeon panel` | show or hide the panel at the mailbox |
+| `/pigeon reset` | put the panel back next to the mail window |
 | `/pigeon split` | switch between one character and Distribute |
 | `/pigeon profile <name>` | choose a distribution profile |
 | `/pigeon favorite <name>` | set or remove a favorite recipient |
